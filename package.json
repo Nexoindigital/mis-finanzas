@@ -1,2 +1,2 @@
 { "name": "mis-finanzas", "version": "1.0.0", "private": true, "type": "module",
-  "scripts": { "test": "node --test pruebas/*.test.js" } }
+  "scripts": { "test": "node --test pruebas/core.test.js" } }

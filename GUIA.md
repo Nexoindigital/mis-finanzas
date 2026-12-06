@@ -154,72 +154,6 @@ La primera vez, la app te pide tu moneda, el saldo actual de tu tarjeta y el efe
 
 ---
 
-## 8b. Lo nuevo: captura rápida, fijos, presupuesto y metas
-
-### Captura rápida
-En el inicio aparece una fila de botones con lo que más repites (por ejemplo, "Despensa $930"). La app los deduce sola de tus últimos 90 días: toma lo que has registrado al menos dos veces con la misma categoría y la misma cuenta, y propone el **monto de en medio** de esas veces, para que un gasto fuera de lo común no desvíe la sugerencia.
-
-Tocas el botón, el formulario se abre ya lleno, ajustas el monto si hace falta y guardas. Esos mismos botones aparecen también dentro del formulario de registro.
-
-No se configuran: mientras más uses la app, mejores se ponen.
-
-### Fijos y recurrentes
-Aquí das de alta lo que se repite: renta, internet, Spotify, el gimnasio, tu nómina.
-
-1. Toca **Nuevo fijo**.
-2. Elige si es gasto, ingreso o transferencia, y pon monto, concepto, categoría y cuenta.
-3. Elige cada cuándo (cada mes, cada 14 días, cada semana o cada año) y la primera fecha.
-4. La app te muestra las siguientes tres fechas para que confirmes que entendió bien.
-
-El día que toca, en el inicio aparece **"Tienes N movimientos fijos por confirmar"**. Los revisas y:
-- **Registrar**: se crea el movimiento y tus saldos cambian.
-- **Omitir**: este mes no ocurrió y no se registra.
-
-**Nada se registra solo.** Esto es a propósito: si la app diera por hecho un cargo que no ocurrió, tus saldos dejarían de cuadrar con el banco.
-
-Detalles útiles:
-- Si pones día 31, en febrero se usa el último día del mes.
-- **Pausar** sirve para una suscripción que cancelaste temporalmente; deja de pedir confirmación y sale de los cálculos.
-- **Historial** te muestra todas las veces que ya confirmaste ese fijo.
-
-### Presupuesto
-Pones un límite mensual por categoría y ves una barra por cada una. En verde vas bien, en amarillo pasaste el 80% y en rojo te pasaste del límite. Al crear un límite, la app te dice cuánto gastaste en promedio los meses anteriores en esa categoría y te ofrece usar esa cifra.
-
-Arriba está **"Puedes gastar hoy"**. Se calcula así:
-
-> (dinero en tus cuentas y efectivo) − (gastos fijos que faltan este mes) ÷ (días que quedan del mes)
-
-Las inversiones no cuentan, porque no es dinero que vayas a gastar. Los gastos fijos vencidos que aún no confirmas sí se descuentan, para que el número no te mienta.
-
-### Metas de ahorro
-Pones para qué ahorras y cuánto necesitas. Hay dos formas de medir el avance:
-- **Ligada a una cuenta** (ahorro o inversión): el avance se calcula solo con el saldo de esa cuenta. Es la más cómoda.
-- **Con aportaciones manuales**: tú anotas cada aportación. Ojo: esto solo lleva la cuenta de la meta, no mueve el saldo de tus cuentas.
-
-Si le pones fecha, la app te dice cuánto necesitas guardar al mes para llegar a tiempo.
-
----
-
-## 8c. ¿Se puede conectar con el banco?
-
-Vale la pena ser claro, porque suena más fácil de lo que es.
-
-**Ninguna aplicación en iPhone puede leer las notificaciones ni los SMS de tu banco.** Apple no se lo permite a ninguna app. No es una limitación de esta app.
-
-**Conectarse directo al banco** (como hacen Fintonic o Finerio) requiere contratar un intermediario de *open banking* como Belvo o Finerio Connect. Se contratan como empresa, cobran por cuenta conectada al mes, y obligan a que tus datos pasen por un servidor ajeno. Eso contradice el punto de esta app, que es que tus datos no salgan de tu dispositivo.
-
-**Lo que sí existe en iPhone**, si algún día te sirve:
-- Si pagas con **Apple Pay**, la app Atajos tiene un disparador llamado *Transacción* que se activa con cada compra y conoce el monto y el comercio. Varios usuarios reportan que falla o llega tarde con algunas tarjetas, así que no es de fiar al 100%.
-- Si tu banco te manda **SMS** por cada compra, el disparador *Mensaje* puede reaccionar a ese texto.
-
-Aun con esos disparadores, hay un último tramo que iOS no resuelve: **un atajo no puede abrir esta app en una pantalla específica con datos precargados**. La forma de aprovecharlos sería que el atajo fuera anotando las compras en un archivo de iCloud Drive y que la app lo importara después. Si en algún momento te pasas a Apple Pay o empiezas a recibir SMS del banco, dímelo y lo construimos.
-
-**El doble toque atrás sí funciona** para abrir la app rápido: *Ajustes → Accesibilidad → Tocar → Tocar atrás → Tocar dos veces*, y eliges un atajo que abra Mis Finanzas.
-
-Mientras tanto, la captura rápida y los movimientos fijos son lo que de verdad te quita trabajo: entre los dos, la mayoría de tus registros se vuelven un toque y una confirmación.
-
----
-
 ## 9. Sincronización automática: opcional, no incluida
 
 La app **no sincroniza automáticamente**; la opción incluida es el respaldo manual. Si en el futuro quieres sincronización automática, estas son las alternativas realistas:
@@ -249,5 +183,4 @@ Cualquiera de estas opciones requiere trabajo técnico adicional y agrega un pun
 - Los importes se guardan como números enteros en centavos, lo que evita errores de redondeo.
 - Las fechas se guardan en tu hora local.
 - Las transferencias entre tus cuentas, las aportaciones a inversiones y los préstamos **no se cuentan como ingresos ni gastos**. Así el dinero no se cuenta dos veces.
-- La app incluye pruebas automáticas (`pruebas/`) que verifican saldos, transferencias, préstamos, inversiones, presupuestos, movimientos fijos, metas, respaldos e importación de datos.
-- Los respaldos de versiones anteriores se siguen abriendo sin problema: las secciones nuevas simplemente llegan vacías.
+- La app incluye pruebas automáticas (`pruebas/`) que verifican saldos, transferencias, préstamos, inversiones, respaldos e importación de datos.

@@ -1,6 +1,6 @@
 // Service worker: guarda la app en el dispositivo para que funcione sin internet.
 // Al publicar una actualización, cambia el número de VERSION.
-const VERSION = 'v1.2.0';
+const VERSION = 'v1.1.0';
 const CACHE = 'mis-finanzas-' + VERSION;
 const FILES = [
   './', './index.html', './manifest.webmanifest',
