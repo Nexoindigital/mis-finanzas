@@ -378,17 +378,3 @@ table.simple td.r, table.simple th.r { text-align: right; }
 .stat .value { font-size: clamp(1.2rem, 2.2vw, 1.55rem); overflow-wrap: anywhere; }
 @media (max-width: 699px) and (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .hero .scenery { opacity: .45; } }
 :root[data-theme="dark"] .hero .scenery { opacity: .45; }
-
-/* ---------- Captura rápida, presupuesto y pendientes ---------- */
-.quick-chips { gap: 10px; }
-.chip.quick { padding: 10px 14px; border-radius: 16px; flex-direction: column; align-items: flex-start; gap: 2px; line-height: 1.25; }
-.chip.quick .qn { font-weight: 600; max-width: 42vw; overflow: hidden; text-overflow: ellipsis; }
-.chip.quick b { font-family: var(--serif); font-size: 1.05rem; font-weight: 400; }
-.chip.quick .dot { position: absolute; }
-.chip.quick { position: relative; padding-left: 26px; }
-.chip.quick .dot { left: 12px; top: 16px; }
-@media (min-width: 700px) { .chip.quick .qn { max-width: 180px; } }
-.quick-card h2 svg { color: var(--gold); }
-.pending-card { border-color: var(--gold); background: linear-gradient(100deg, color-mix(in srgb, var(--gold) 12%, var(--surface)), var(--surface) 60%); }
-.bar-row[data-budget] { cursor: pointer; border-radius: 10px; padding: 6px; margin: -6px; transition: background .2s; }
-.bar-row[data-budget]:hover { background: var(--surface-2); }
