@@ -5,7 +5,7 @@
 // ============================================================
 
 export const APP_ID = 'mis-finanzas-pwa';
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 1;
 
 export const ACCOUNT_TYPES = {
   debit: 'Tarjeta de débito',
@@ -154,9 +154,6 @@ export function createEmptyState({ currency = 'MXN', locale = 'es-MX', name = ''
     transactions: [],
     debts: [],
     valuations: [],
-    budgets: [],
-    recurring: [],
-    goals: [],
   };
 }
 
@@ -415,21 +412,6 @@ export function validateState(data) {
   data.valuations.forEach((v, i) => {
     if (!Number.isSafeInteger(v.value) || !ids.has(v.accountId)) errors.push(`Valuación #${i + 1} inválida.`);
   });
-  const catIds = new Set(data.categories.map((c) => c.id));
-  (data.budgets || []).forEach((b, i) => {
-    if (!Number.isSafeInteger(b.amount) || b.amount <= 0) errors.push(`Presupuesto #${i + 1}: monto inválido.`);
-    if (!catIds.has(b.categoryId)) errors.push(`Presupuesto #${i + 1} usa una categoría inexistente.`);
-  });
-  (data.recurring || []).forEach((r, i) => {
-    if (!FREQS[r.freq]) errors.push(`Movimiento recurrente #${i + 1}: frecuencia inválida.`);
-    if (!isValidDate(r.startDate)) errors.push(`Movimiento recurrente #${i + 1}: fecha de inicio inválida.`);
-    const e = validateTx(data, { ...r.template, date: r.startDate, time: '12:00' });
-    if (e.length) errors.push(`Movimiento recurrente #${i + 1}: ${e[0]}`);
-  });
-  (data.goals || []).forEach((g, i) => {
-    if (!Number.isSafeInteger(g.target) || g.target <= 0) errors.push(`Meta #${i + 1}: monto objetivo inválido.`);
-    if (g.accountId && !ids.has(g.accountId)) errors.push(`Meta #${i + 1} usa una cuenta inexistente.`);
-  });
   return errors.slice(0, 20);
 }
 
@@ -439,8 +421,6 @@ export function migrate(data) {
   s.schema = SCHEMA_VERSION;
   s.settings = { theme: 'auto', lastBackupAt: null, locale: 'es-MX', ...s.settings };
   for (const d of s.debts) d.manualPayments ||= [];
-  s.budgets ||= []; s.recurring ||= []; s.goals ||= [];
-  for (const g of s.goals) g.contributions ||= [];
   return s;
 }
 
@@ -515,209 +495,4 @@ export function reportToCSV(state, filters) {
   const txs = state.transactions.filter((t) => matchesFilters(t, filters));
   lines.push(transactionsToCSV(state, txs).replace('﻿', ''));
   return lines.join('\r\n');
-}
-
-
-// ============================================================
-// Presupuestos por categoría
-// ============================================================
-export function budgetStatus(state, ym = ymOf(todayStr()), today = todayStr()) {
-  const [from, to] = monthRange(ym);
-  const stats = periodStats(state, { from, to });
-  const rows = [];
-  let limit = 0, spent = 0;
-  for (const b of state.budgets || []) {
-    const cat = state.categories.find((c) => c.id === b.categoryId);
-    if (!cat) continue;
-    const used = (stats.byCategory[b.categoryId] || {}).expense || 0;
-    const pct = b.amount > 0 ? used / b.amount : 0;
-    rows.push({
-      budget: b, category: cat, limit: b.amount, spent: used,
-      left: b.amount - used, pct,
-      state: pct >= 1 ? 'over' : pct >= 0.8 ? 'warn' : 'ok',
-    });
-    limit += b.amount; spent += used;
-  }
-  rows.sort((a, b) => b.pct - a.pct);
-  // Gasto del mes que no está cubierto por ningún presupuesto
-  const covered = new Set(rows.map((r) => r.budget.categoryId));
-  let unbudgeted = 0;
-  for (const [catId, v] of Object.entries(stats.byCategory)) if (!covered.has(catId)) unbudgeted += v.expense;
-  const elapsed = monthProgress(ym, today);
-  return { rows, limit, spent, left: limit - spent, unbudgeted, elapsed, over: rows.filter((r) => r.state === 'over').length };
-}
-
-/** Qué tan avanzado va el mes (0 a 1). Sirve para saber si el gasto va adelantado. */
-export function monthProgress(ym, today = todayStr()) {
-  const [from, to] = monthRange(ym);
-  if (today < from) return 0;
-  if (today > to) return 1;
-  const days = Number(to.slice(8));
-  return Number(today.slice(8)) / days;
-}
-
-// ============================================================
-// Movimientos recurrentes
-// ============================================================
-export const FREQS = {
-  monthly: 'Cada mes',
-  biweekly: 'Cada 14 días',
-  weekly: 'Cada semana',
-  yearly: 'Cada año',
-};
-export const WEEKDAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
-
-const dateOf = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
-export function addDays(dateStr, n) { const d = dateOf(dateStr); d.setDate(d.getDate() + n); return todayStr(d); }
-export function weekdayOf(dateStr) { return dateOf(dateStr).getDay(); }
-export function daysBetween(a, b) { return Math.round((dateOf(b) - dateOf(a)) / 864e5); }
-
-export function makeRecurring({ template, freq = 'monthly', startDate = todayStr(), endDate = '', note = '' }) {
-  return { id: newId(), template, freq, startDate, endDate, note, lastRunDate: '', active: true, createdAt: new Date().toISOString() };
-}
-
-/** Todas las fechas en que toca este movimiento dentro del rango (inclusive). */
-export function occurrences(rec, from, to, cap = 400) {
-  const out = [];
-  const start = rec.startDate;
-  const end = rec.endDate && rec.endDate < to ? rec.endDate : to;
-  if (!isValidDate(start) || end < start || end < from) return out;
-  if (rec.freq === 'monthly' || rec.freq === 'yearly') {
-    const day = Number(start.slice(8));
-    const startYm = ymOf(start > from ? start : from);
-    const step = rec.freq === 'yearly' ? 12 : 1;
-    let ym = startYm;
-    // alinea los años al mes de inicio
-    if (rec.freq === 'yearly') {
-      const sm = Number(start.slice(5, 7));
-      ym = `${ym.slice(0, 4)}-${String(sm).padStart(2, '0')}`;
-      if (ym < ymOf(start)) ym = ymOf(start);
-    }
-    while (ym <= ymOf(end) && out.length < cap) {
-      const last = Number(monthRange(ym)[1].slice(8));
-      const d = `${ym}-${String(Math.min(day, last)).padStart(2, '0')}`;
-      if (d >= start && d >= from && d <= end) out.push(d);
-      ym = addMonths(ym, step);
-    }
-  } else {
-    const stepDays = rec.freq === 'weekly' ? 7 : 14;
-    let d = start;
-    if (d < from) d = addDays(d, Math.floor(daysBetween(d, from) / stepDays) * stepDays);
-    while (d < from) d = addDays(d, stepDays);
-    while (d <= end && out.length < cap) { out.push(d); d = addDays(d, stepDays); }
-  }
-  return out;
-}
-
-export function nextOccurrence(rec, after = todayStr()) {
-  const list = occurrences(rec, addDays(after, 1), addDays(after, 400), 1);
-  return list[0] || null;
-}
-
-/** Ocurrencias que ya tocaron y aún no se han registrado ni descartado. */
-export function pendingOccurrences(state, today = todayStr()) {
-  const out = [];
-  for (const rec of state.recurring || []) {
-    if (!rec.active) continue;
-    const from = rec.lastRunDate ? addDays(rec.lastRunDate, 1) : rec.startDate;
-    for (const date of occurrences(rec, from, today, 24)) out.push({ rec, date });
-  }
-  return out.sort((a, b) => a.date.localeCompare(b.date));
-}
-
-export function recurringTx(rec, date, time = '09:00') {
-  const t = rec.template;
-  return {
-    id: newId(), type: t.type, amount: t.amount, concept: t.concept,
-    categoryId: t.categoryId || null, accountId: t.accountId || null,
-    fromId: t.fromId || null, toId: t.toId || null,
-    method: t.method || null, notes: t.notes || '', scope: t.scope || 'personal',
-    date, time, recurringId: rec.id, debtId: null, debtRole: null,
-    createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
-  };
-}
-
-/** Gastos fijos que aún faltan de aquí a fin de mes, más los vencidos que no has confirmado. */
-export function upcomingFixed(state, today = todayStr()) {
-  const to = monthRange(ymOf(today))[1];
-  let total = 0;
-  const list = [];
-  for (const rec of state.recurring || []) {
-    if (!rec.active || rec.template.type !== 'expense') continue;
-    const from = rec.lastRunDate ? addDays(rec.lastRunDate, 1) : rec.startDate;
-    for (const date of occurrences(rec, from, to, 12)) {
-      total += rec.template.amount;
-      list.push({ rec, date, pending: date <= today });
-    }
-  }
-  return { total, list: list.sort((a, b) => a.date.localeCompare(b.date)) };
-}
-
-/** Cuánto puedes gastar por día el resto del mes sin quedarte corto. */
-export function safeToSpend(state, today = todayStr()) {
-  const bal = balances(state);
-  let liquid = 0;
-  for (const a of state.accounts) {
-    if (a.archived || a.type === 'investment') continue;
-    liquid += bal[a.id] || 0;
-  }
-  const fixed = upcomingFixed(state, today).total;
-  const to = monthRange(ymOf(today))[1];
-  const daysLeft = Math.max(1, daysBetween(today, to) + 1);
-  const available = liquid - fixed;
-  return { liquid, fixed, available, daysLeft, perDay: Math.floor(available / daysLeft) };
-}
-
-// ============================================================
-// Gastos frecuentes (se deducen del historial, no se configuran)
-// ============================================================
-export function frequentTemplates(state, { today = todayStr(), days = 90, limit = 6 } = {}) {
-  const from = addDays(today, -days);
-  const groups = new Map();
-  for (const t of state.transactions) {
-    if (t.type !== 'expense' && t.type !== 'income') continue;
-    if (t.date < from || t.date > today) continue;
-    if (!t.accountId || !t.categoryId) continue;
-    // Se agrupa por tipo + categoría + cuenta: así "Despensa" y "Súper" del mismo tipo cuentan juntos.
-    const key = [t.type, t.categoryId, t.accountId].join('|');
-    const g = groups.get(key) || { key, type: t.type, categoryId: t.categoryId, accountId: t.accountId, concept: '', scope: t.scope, method: t.method, amounts: [], concepts: new Map(), last: '', count: 0 };
-    g.amounts.push(t.amount); g.count++;
-    const cKey = (t.concept || '').trim();
-    if (cKey) g.concepts.set(cKey, (g.concepts.get(cKey) || 0) + 1);
-    if (t.date > g.last) { g.last = t.date; g.scope = t.scope; g.method = t.method; }
-    groups.set(key, g);
-  }
-  const out = [...groups.values()].filter((g) => g.count >= 2);
-  for (const g of out) {
-    const sorted = [...g.amounts].sort((a, b) => a - b);
-    g.amount = sorted[Math.floor(sorted.length / 2)]; // mediana: resiste montos atípicos
-    g.sameAmount = sorted[0] === sorted[sorted.length - 1];
-    // El concepto que más se repite; si empatan, el más corto
-    g.concept = [...g.concepts.entries()].sort((a, b) => b[1] - a[1] || a[0].length - b[0].length)[0]?.[0] || '';
-    delete g.concepts;
-    g.score = g.count + Math.max(0, 30 - daysBetween(g.last, today)) / 10;
-  }
-  return out.sort((a, b) => b.score - a.score).slice(0, limit);
-}
-
-// ============================================================
-// Metas de ahorro
-// ============================================================
-export function makeGoal({ name, target, accountId = '', dueDate = '', color = '#1c6b4f', note = '' }) {
-  return { id: newId(), name: String(name || '').trim(), target, accountId, dueDate, color, note, contributions: [], createdAt: new Date().toISOString() };
-}
-
-export function goalProgress(state, goal, today = todayStr()) {
-  const linked = goal.accountId ? state.accounts.find((a) => a.id === goal.accountId) : null;
-  const saved = linked
-    ? (linked.type === 'investment' ? investmentSummary(state, linked.id).value : accountBalance(state, linked.id))
-    : (goal.contributions || []).reduce((s, c) => s + c.amount, 0);
-  const pct = goal.target > 0 ? saved / goal.target : 0;
-  const missing = Math.max(0, goal.target - saved);
-  let perMonth = null, monthsLeft = null;
-  if (goal.dueDate && goal.dueDate > today && missing > 0) {
-    monthsLeft = Math.max(1, Math.round(daysBetween(today, goal.dueDate) / 30.44));
-    perMonth = Math.ceil(missing / monthsLeft);
-  }
-  return { saved, pct, missing, perMonth, monthsLeft, linked, done: missing === 0, late: !!goal.dueDate && goal.dueDate < today && missing > 0 };
 }

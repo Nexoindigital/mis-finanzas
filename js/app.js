@@ -2,13 +2,13 @@ import * as C from './core.js';
 import * as DB from './db.js';
 import { esc, $, $$, icon, toast, openModal, closeAllModals, confirmDialog, barList, download, shareOrDownload, categoryIcon, columnChart, animateNumbers, bindTilt, wavesSVG, walletSVG, scenerySVG } from './ui.js';
 
-export const APP_VERSION = '1.2.0';
+export const APP_VERSION = '1.1.0';
 let S = null;                 // estado completo en memoria
 const ui = {                  // estado de la interfaz (no se guarda)
   period: { ym: C.ymOf(C.todayStr()), custom: false, from: '', to: '' },
   cardId: null, cashId: null, debtTab: 'receivable',
   txFilters: { q: '', type: '', accountId: '', categoryId: '', scope: '', method: '', from: '', to: '' }, txLimit: 150,
-  analysisScope: '', budgetYm: C.ymOf(C.todayStr()), homeYm: C.ymOf(C.todayStr()), lastRoute: null,
+  analysisScope: '', homeYm: C.ymOf(C.todayStr()), lastRoute: null,
 };
 const channel = 'BroadcastChannel' in self ? new BroadcastChannel('mis-finanzas') : null;
 
@@ -61,8 +61,7 @@ const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 // ================= Navegación =================
 const NAV = [
   ['inicio', 'Resumen', 'home'], ['tarjeta', 'Tarjeta', 'card'], ['cartera', 'Cartera', 'wallet'],
-  ['movimientos', 'Movimientos', 'list'], ['presupuesto', 'Presupuesto', 'gauge'], ['fijos', 'Fijos y recurrentes', 'calendar'],
-  ['metas', 'Metas de ahorro', 'target'], ['deudas', 'Deudas y préstamos', 'debt'], ['inversiones', 'Inversiones', 'invest'],
+  ['movimientos', 'Movimientos', 'list'], ['deudas', 'Deudas y préstamos', 'debt'], ['inversiones', 'Inversiones', 'invest'],
   ['analisis', 'Análisis', 'chart'], ['ajustes', 'Ajustes y respaldo', 'gear'],
 ];
 const route = () => (location.hash.replace(/^#\/?/, '') || 'inicio').split('?')[0];
@@ -100,8 +99,7 @@ function render() {
   const v = $('#view');
   const changed = ui.lastRoute !== route();
   ui.lastRoute = route();
-  const views = { inicio: viewHome, tarjeta: viewCard, cartera: viewWallet, movimientos: viewTx, presupuesto: viewBudget,
-    fijos: viewRecurring, metas: viewGoals, deudas: viewDebts, inversiones: viewInvest, analisis: viewAnalysis, ajustes: viewSettings };
+  const views = { inicio: viewHome, tarjeta: viewCard, cartera: viewWallet, movimientos: viewTx, deudas: viewDebts, inversiones: viewInvest, analisis: viewAnalysis, ajustes: viewSettings };
   (views[route()] || viewHome)(v);
   enhance(v, changed);
 }
@@ -282,9 +280,6 @@ function viewHome(v) {
   const walletBal = wallet ? C.accountBalance(S, wallet.id) : 0;
   const series = C.monthlySeries(S, ui.homeYm, 6).map((m) => ({ key: m.ym, label: C.monthName(m.ym, true), value: m.expense }));
   const monthOpts = Array.from({ length: 12 }, (_, i) => C.addMonths(C.ymOf(today), -i));
-  const budget = C.budgetStatus(S);
-  const sts = C.safeToSpend(S);
-  const goals = S.goals.map((g) => ({ g, p: C.goalProgress(S, g) })).filter((x) => !x.p.done).slice(0, 2);
   const first = (S.settings.name || '').trim();
   const initial = first ? first[0].toUpperCase() : '$';
   const hour = new Date().getHours();
@@ -300,7 +295,6 @@ function viewHome(v) {
       <div><h1>Mis finanzas</h1><div class="sub">${first ? `${hello}, ${esc(first)}. ` : ''}Aquí tienes el panorama de tus finanzas.</div></div>
       <div class="quote">Hoy es un gran día para avanzar.</div>
     </div>
-    ${pendingBanner()}
     ${backupDue ? `<div class="notice banner" style="margin-bottom:16px"><span>${lastB ? 'Han pasado más de 7 días desde tu último respaldo.' : 'Aún no has hecho un respaldo de tus datos.'}</span><button class="btn sm" id="h-backup">Respaldar ahora</button></div>` : ''}
     <div class="stack">
       <div class="card hero">
@@ -317,28 +311,6 @@ function viewHome(v) {
           ${s.groups.credit ? `<span class="pill"><span class="dot" style="background:#b0413e"></span>Crédito ${fmt(s.groups.credit)}</span>` : ''}
         </div>
         ${scenerySVG()}
-      </div>
-
-      ${C.frequentTemplates(S, { limit: 1 }).length ? `<div class="card quick-card">
-        <div class="row between" style="margin-bottom:10px"><h2 style="margin:0">${icon('bolt2', 'width="18" height="18" style="vertical-align:-3px"')} Captura rápida</h2>
-          <span class="small muted">Un toque y confirmas</span></div>
-        ${quickChips()}</div>` : ''}
-
-      <div class="grid g2">
-        <div class="card lift link" data-go="presupuesto">
-          <span class="chev">${icon('chev')}</span>
-          <div class="label muted small">Puedes gastar hoy</div>
-          <div class="serif ${sts.perDay < 0 ? 'neg' : ''}" style="font-size:2rem;line-height:1.1">${money(sts.perDay, 'h-std')}</div>
-          <div class="small muted" style="margin-top:4px">${fmt(sts.available)} para los ${sts.daysLeft} ${sts.daysLeft === 1 ? 'día' : 'días'} que quedan del mes${sts.fixed ? `, ya descontando ${fmt(sts.fixed)} de gastos fijos` : ''}</div>
-        </div>
-        <div class="card lift link" data-go="presupuesto">
-          <span class="chev">${icon('chev')}</span>
-          <h2>Presupuesto del mes</h2>
-          ${budget.rows.length ? `
-            <div class="bars">${budget.rows.slice(0, 3).map(budgetBar).join('')}</div>
-            ${budget.over ? `<div class="small neg" style="margin-top:10px">${budget.over === 1 ? 'Una categoría se pasó del límite' : `${budget.over} categorías se pasaron del límite`}</div>` : ''}`
-            : `<div class="empty small">Pon un límite por categoría y mira cómo vas.<br><br><button class="btn sm primary" data-go="presupuesto">Crear un límite</button></div>`}
-        </div>
       </div>
 
       <div class="grid g-home">
@@ -408,12 +380,6 @@ function viewHome(v) {
           ${s.debts.overdue ? `<div class="notice" style="margin-top:10px">${s.debts.overdue} ${s.debts.overdue === 1 ? 'deuda vencida' : 'deudas vencidas'}</div>` : ''}
         </div>
       </div>
-      ${goals.length ? `<div class="grid g2">${goals.map(({ g, p }) => `
-        <div class="card lift link" data-go="metas"><span class="chev">${icon('chev')}</span>
-          <div class="row" style="gap:10px"><span class="acc-dot" style="background:${esc(g.color)}"></span><b>${esc(g.name)}</b><span class="badge">${Math.round(p.pct * 100)}%</span></div>
-          <div class="progress" style="margin:10px 0"><i style="width:${Math.min(100, p.pct * 100)}%;background:${esc(g.color)}"></i></div>
-          <div class="small muted">${fmt(p.saved)} de ${fmt(g.target)}${p.perMonth ? ` · ${fmt(p.perMonth)} al mes para llegar a tiempo` : ''}</div>
-        </div>`).join('')}</div>` : ''}
       <div class="grid g3">
         <div class="card stat"><div class="label">Ingresos del mes</div><div class="value pos">${money(s.month.income, 'minc')}</div></div>
         <div class="card stat"><div class="label">Gastos del mes</div><div class="value neg">${money(s.month.expense, 'mexp')}</div></div>
@@ -421,8 +387,6 @@ function viewHome(v) {
       </div>
     </div>`;
   const b = $('#h-backup', v); b && (b.onclick = exportBackup);
-  const pr = $('#p-review', v); pr && (pr.onclick = pendingModal);
-  bindQuickChips(v);
   $('#h-month', v).onchange = (e) => { ui.homeYm = e.target.value; render(); };
 }
 
@@ -562,7 +526,6 @@ function txForm(existing = null, preset = {}) {
         <button type="button" class="income ${f.type === 'income' ? 'on' : ''}" data-type="income">Ingreso</button>
         <button type="button" class="transfer ${f.type === 'transfer' ? 'on' : ''}" data-type="transfer">Transferencia</button>
       </div>`}
-      ${!isEdit && !linked ? quickChips({ limit: 4 }) : ''}
       <input class="amount-input num" id="t-amount" inputmode="decimal" placeholder="0.00" aria-label="Monto" value="${f.amount ? C.minorToInput(f.amount, digits()) : ''}">
       <label class="field">Concepto<input id="t-concept" value="${esc(f.concept)}" placeholder="${f.type === 'transfer' ? 'Ej. Retiro en cajero' : 'Ej. Despensa, gasolina, venta…'}" maxlength="120"></label>
       ${f.type === 'transfer' ? `
@@ -609,13 +572,6 @@ function txForm(existing = null, preset = {}) {
         host.innerHTML = body();
         if (f._amountText !== undefined) $('#t-amount', host).value = f._amountText;
         $('#t-method', host).onchange = () => { methodTouched = true; };
-        bindQuickChips(host, { onPick(preset) {
-          Object.assign(f, preset);
-          f._amountText = C.minorToInput(preset.amount, digits());
-          methodTouched = true;
-          draw();
-          toast('Listo: revisa y guarda');
-        } });
         $$('[data-type]', host).forEach((b) => b.onclick = () => {
           readInputs(host);
           const prev = f.type; f.type = b.dataset.type;
@@ -1091,447 +1047,6 @@ function viewAnalysis(v) {
   $$('[data-sc]', v).forEach((b) => b.onclick = () => { ui.analysisScope = b.dataset.sc; render(); });
   $('#a-csv', v).onclick = () => shareOrDownload(`reporte-${from}_${to}.csv`, C.reportToCSV(S, filters), 'text/csv;charset=utf-8');
   $('#a-print', v).onclick = () => window.print();
-}
-
-
-// ================= Captura rápida (gastos frecuentes) =================
-function quickChips({ limit = 6, inForm = false } = {}) {
-  const f = C.frequentTemplates(S, { limit });
-  if (!f.length) return '';
-  return `<div class="chips-wrap quick-chips">${f.map((g, i) => {
-    const c = cat(g.categoryId);
-    return `<button type="button" class="chip quick" data-quick="${i}" title="${esc(g.count)} veces en los últimos 90 días">
-      <span class="dot" style="background:${esc(c?.color || '#999')}"></span>
-      <span class="qn">${esc(g.concept)}</span>
-      <b class="num">${esc(C.formatMoney(g.amount, cur(), S.settings.locale))}</b></button>`;
-  }).join('')}</div>`;
-}
-function bindQuickChips(root, { onPick } = {}) {
-  const f = C.frequentTemplates(S, { limit: 6 });
-  $$('[data-quick]', root).forEach((b) => b.onclick = () => {
-    const g = f[Number(b.dataset.quick)];
-    if (!g) return;
-    const preset = { type: g.type, amount: g.amount, concept: g.concept, categoryId: g.categoryId, accountId: g.accountId, scope: g.scope, method: g.method };
-    if (onPick) onPick(preset); else txForm(null, preset);
-  });
-}
-
-// ================= Pendientes por confirmar =================
-function pendingBanner() {
-  const p = C.pendingOccurrences(S);
-  if (!p.length) return '';
-  const total = p.reduce((t, x) => t + (x.rec.template.type === 'expense' ? -x.rec.template.amount : x.rec.template.amount), 0);
-  return `<div class="card pending-card" style="margin-bottom:16px">
-    <div class="banner">
-      <div><div style="font-weight:650">${p.length === 1 ? 'Tienes 1 movimiento fijo por confirmar' : `Tienes ${p.length} movimientos fijos por confirmar`}</div>
-        <div class="small muted">${esc(p.slice(0, 3).map((x) => x.rec.template.concept).join(', '))}${p.length > 3 ? ` y ${p.length - 3} más` : ''} · efecto neto ${signed(total)}</div></div>
-      <button class="btn primary sm" id="p-review">Revisar</button>
-    </div></div>`;
-}
-
-function pendingModal() {
-  const draw = (root, close) => {
-    const p = C.pendingOccurrences(S);
-    if (!p.length) { close(); toast('No queda nada por confirmar'); render(); return; }
-    root.innerHTML = `<div class="stack">
-      <div class="info">Estos movimientos los diste de alta como fijos. Confírmalos para que afecten tus saldos, u omítelos si este mes no ocurrieron.</div>
-      ${p.map((x, i) => {
-        const t = x.rec.template;
-        const plus = t.type === 'income';
-        return `<div class="list-item">
-          <div style="min-width:0"><div style="font-weight:600">${esc(t.concept)}</div>
-            <div class="small muted">${esc(shortDate(x.date))} · ${t.type === 'transfer' ? `${esc(accName(t.fromId))} → ${esc(accName(t.toId))}` : esc(accName(t.accountId))}${t.categoryId ? ' · ' + esc(catName(t.categoryId)) : ''}</div></div>
-          <div class="row" style="flex-wrap:nowrap;gap:8px">
-            <b class="num ${plus ? 'pos' : t.type === 'transfer' ? 'neu' : 'neg'}">${t.type === 'transfer' ? '' : plus ? '+' : '−'}${fmt(t.amount)}</b>
-            <button class="btn sm" data-skip="${i}" title="Omitir">${icon('skip', 'width="15" height="15"')}</button>
-            <button class="btn primary sm" data-ok="${i}" title="Registrar">${icon('check', 'width="16" height="16"')}</button>
-          </div></div>`;
-      }).join('')}
-      <button class="btn primary block" id="p-all">Registrar los ${p.length}</button>
-      <button class="btn ghost sm" id="p-editlist">Administrar mis movimientos fijos</button></div>`;
-    const apply = async (items, register) => {
-      await mutate((st) => {
-        for (const x of items) {
-          const rec = st.recurring.find((r) => r.id === x.rec.id);
-          if (!rec) continue;
-          if (register) st.transactions.push(C.recurringTx(rec, x.date));
-          if (!rec.lastRunDate || x.date > rec.lastRunDate) rec.lastRunDate = x.date;
-        }
-      }, register ? (items.length > 1 ? `${items.length} movimientos registrados` : 'Movimiento registrado') : 'Movimiento omitido');
-      draw(root, close);
-    };
-    $$('[data-ok]', root).forEach((b) => b.onclick = () => apply([p[Number(b.dataset.ok)]], true));
-    $$('[data-skip]', root).forEach((b) => b.onclick = () => apply([p[Number(b.dataset.skip)]], false));
-    $('#p-all', root).onclick = () => apply(p, true);
-    $('#p-editlist', root).onclick = () => { close(); go('fijos'); };
-  };
-  openModal('Movimientos por confirmar', '<div id="pend"></div>', { onMount(body, close) { draw($('#pend', body), close); } });
-}
-
-// ================= Presupuesto =================
-function budgetBar(r) {
-  const pct = Math.min(100, r.pct * 100);
-  const color = r.state === 'over' ? 'var(--expense)' : r.state === 'warn' ? 'var(--warn)' : (r.category.color || 'var(--income)');
-  return `<div class="bar-row" data-budget="${esc(r.budget.id)}" role="button" tabindex="0">
-    <div class="top"><span><span class="acc-dot" style="background:${esc(r.category.color)};margin-right:6px"></span>${esc(r.category.name)}</span>
-      <span class="num small">${fmt(r.spent)} <span class="muted">de ${fmt(r.limit)}</span></span></div>
-    <div class="bar"><i style="width:${pct}%;background:${color}"></i></div>
-    <div class="small ${r.state === 'over' ? 'neg' : 'muted'}" style="margin-top:3px">${r.state === 'over' ? `Te pasaste por ${fmt(-r.left)}` : `Te quedan ${fmt(r.left)}`}</div></div>`;
-}
-
-function viewBudget(v) {
-  const ym = ui.budgetYm;
-  const b = C.budgetStatus(S, ym);
-  const sts = C.safeToSpend(S);
-  const up = C.upcomingFixed(S);
-  const isThisMonth = ym === C.ymOf(C.todayStr());
-  const monthOpts = Array.from({ length: 12 }, (_, i) => C.addMonths(C.ymOf(C.todayStr()), -i));
-  const pace = b.limit > 0 ? b.spent / b.limit : 0;
-  v.innerHTML = `
-    <div class="page-head"><div><h1>Presupuesto</h1><div class="sub">Pon un límite por categoría y mira cómo vas.</div></div>
-      <select class="select-inline" id="b-month">${monthOpts.map((m) => `<option value="${m}" ${m === ym ? 'selected' : ''}>${esc(cap(C.monthName(m)))}</option>`).join('')}</select></div>
-    <div class="stack">
-      ${isThisMonth ? `<div class="card hero">
-        <div class="grow"><div class="label">Puedes gastar hoy</div>
-          <div class="big ${sts.perDay < 0 ? 'neg' : ''}">${money(sts.perDay, 'std')}</div>
-          <div class="small muted" style="margin-top:4px">Te quedan ${fmt(sts.available)} para ${sts.daysLeft} ${sts.daysLeft === 1 ? 'día' : 'días'} del mes</div></div>
-        <div class="trend" style="align-items:flex-start">
-          <span>Dinero disponible ${fmt(sts.liquid)}</span>
-          <span>− fijos que faltan ${fmt(sts.fixed)}</span>
-        </div>
-      </div>
-      ${sts.perDay < 0 ? '<div class="notice">Con lo que tienes no alcanzan los gastos fijos que faltan este mes. Considera mover dinero de tus ahorros o ajustar algún gasto.</div>' : ''}` : ''}
-
-      <div class="card">
-        <div class="row between"><h2 style="margin:0">Límites por categoría</h2><button class="btn primary sm" id="b-new">＋ Nuevo límite</button></div>
-        ${b.rows.length ? `
-          <div class="grid g2" style="margin:14px 0">
-            <div class="stat"><div class="label">Presupuestado</div><div class="value">${money(b.limit, 'blim')}</div></div>
-            <div class="stat"><div class="label">Gastado</div><div class="value ${b.spent > b.limit ? 'neg' : ''}">${money(b.spent, 'bspent')}</div>
-              <div class="small muted">Llevas el ${Math.round(pace * 100)}% del presupuesto y va el ${Math.round(b.elapsed * 100)}% del mes</div></div>
-          </div>
-          <div class="bars">${b.rows.map(budgetBar).join('')}</div>
-          ${b.unbudgeted ? `<div class="info" style="margin-top:14px">Además gastaste ${fmt(b.unbudgeted)} en categorías sin límite. <button class="linkbtn" id="b-add-rest">Ponerles límite</button></div>` : ''}
-        ` : `<div class="empty">Aún no pones límites.<br><br><button class="btn primary" id="b-new2">Crear mi primer límite</button></div>`}
-      </div>
-
-      ${up.list.length ? `<div class="card"><h2>Gastos fijos que faltan este mes</h2>
-        ${up.list.map((x) => `<div class="list-item"><div><div style="font-weight:600">${esc(x.rec.template.concept)}${x.pending ? ' <span class="badge parcial">Por confirmar</span>' : ''}</div><div class="small muted">${esc(shortDate(x.date))}</div></div><b class="num neg">−${fmt(x.rec.template.amount)}</b></div>`).join('')}
-        <div class="list-item"><b>Total</b><b class="num neg">−${fmt(up.total)}</b></div>
-        <button class="btn sm" style="margin-top:12px" data-go="fijos">Administrar fijos</button></div>` : ''}
-    </div>`;
-  $('#b-month', v).onchange = (e) => { ui.budgetYm = e.target.value; render(); };
-  [$('#b-new', v), $('#b-new2', v), $('#b-add-rest', v)].forEach((btn) => btn && (btn.onclick = () => budgetForm()));
-  $$('[data-budget]', v).forEach((el) => el.onclick = () => budgetForm(S.budgets.find((x) => x.id === el.dataset.budget)));
-}
-
-function budgetForm(existing = null) {
-  const used = new Set(S.budgets.filter((b) => b !== existing).map((b) => b.categoryId));
-  const cats = S.categories.filter((c) => c.kind === 'expense' && (!used.has(c.id) || c.id === existing?.categoryId));
-  if (!cats.length) { toast('Ya todas las categorías tienen límite'); return; }
-  const ym = ui.budgetYm;
-  const stats = C.periodStats(S, { from: C.monthRange(ym)[0], to: C.monthRange(ym)[1] });
-  const avg = (catId) => {
-    const months = Array.from({ length: 3 }, (_, i) => C.addMonths(C.ymOf(C.todayStr()), -(i + 1)));
-    const vals = months.map((m) => (C.periodStats(S, { from: C.monthRange(m)[0], to: C.monthRange(m)[1] }).byCategory[catId] || {}).expense || 0);
-    const real = vals.filter((x) => x > 0);
-    return real.length ? Math.round(real.reduce((a, c) => a + c, 0) / real.length) : 0;
-  };
-  openModal(existing ? 'Editar límite' : 'Nuevo límite mensual', `<div class="stack">
-    <label class="field">Categoría<select id="bf-cat" ${existing ? 'disabled' : ''}>${cats.map((c) => `<option value="${c.id}" ${c.id === existing?.categoryId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
-    <label class="field">Límite al mes<input class="amount-input num" id="bf-amt" inputmode="decimal" value="${existing ? C.minorToInput(existing.amount, digits()) : ''}" placeholder="0.00"></label>
-    <div class="info" id="bf-hint"></div>
-    <div id="bf-err"></div>
-    <div class="row">${existing ? '<button class="btn danger" id="bf-del">Quitar límite</button>' : ''}<button class="btn primary" id="bf-save" style="flex:1">Guardar</button></div></div>`, {
-    onMount(root, close) {
-      const hint = () => {
-        const id = $('#bf-cat', root).value;
-        const a = avg(id), spent = (stats.byCategory[id] || {}).expense || 0;
-        $('#bf-hint', root).innerHTML = a
-          ? `En los últimos meses gastaste en promedio <b>${fmt(a)}</b> al mes en esta categoría. Este mes llevas ${fmt(spent)}. <button class="linkbtn" id="bf-use">Usar ${fmt(a)}</button>`
-          : `Aún no hay historial suficiente de esta categoría. Este mes llevas ${fmt(spent)}.`;
-        const u = $('#bf-use', root);
-        u && (u.onclick = () => { $('#bf-amt', root).value = C.minorToInput(a, digits()); });
-      };
-      hint();
-      $('#bf-cat', root).onchange = hint;
-      $('#bf-save', root).onclick = async () => {
-        const amount = C.parseMoney($('#bf-amt', root).value, digits());
-        if (!amount || amount <= 0) { $('#bf-err', root).innerHTML = '<div class="errors">Escribe un límite mayor que cero.</div>'; return; }
-        await mutate((st) => {
-          if (existing) st.budgets.find((x) => x.id === existing.id).amount = amount;
-          else st.budgets.push({ id: C.newId(), categoryId: $('#bf-cat', root).value, amount, createdAt: new Date().toISOString() });
-        }, 'Límite guardado');
-        close();
-      };
-      const del = $('#bf-del', root);
-      del && (del.onclick = async () => {
-        await mutate((st) => { st.budgets = st.budgets.filter((x) => x.id !== existing.id); }, 'Límite eliminado');
-        close();
-      });
-    },
-  });
-}
-
-// ================= Fijos y recurrentes =================
-function viewRecurring(v) {
-  const pend = C.pendingOccurrences(S);
-  const list = [...S.recurring].sort((a, b) => Number(b.active) - Number(a.active) || (C.nextOccurrence(a) || '9999').localeCompare(C.nextOccurrence(b) || '9999'));
-  const monthly = (r) => ({ monthly: 1, biweekly: 26 / 12, weekly: 52 / 12, yearly: 1 / 12 }[r.freq] * r.template.amount);
-  const fixedExp = list.filter((r) => r.active && r.template.type === 'expense').reduce((t, r) => t + monthly(r), 0);
-  const fixedInc = list.filter((r) => r.active && r.template.type === 'income').reduce((t, r) => t + monthly(r), 0);
-  v.innerHTML = `
-    <div class="page-head"><div><h1>Fijos y recurrentes</h1><div class="sub">La renta, las suscripciones, tu nómina. Se preparan solos y tú solo confirmas.</div></div>
-      <button class="btn primary sm" id="r-new">＋ Nuevo fijo</button></div>
-    ${pendingBanner()}
-    <div class="stack">
-      ${list.length ? `<div class="grid g2">
-        <div class="card stat"><div class="label">Gastos fijos al mes (estimado)</div><div class="value neg">${money(Math.round(fixedExp), 'fexp')}</div></div>
-        <div class="card stat"><div class="label">Ingresos fijos al mes (estimado)</div><div class="value pos">${money(Math.round(fixedInc), 'finc')}</div></div>
-      </div>` : ''}
-      <div class="grid g2">${list.length ? list.map((r) => {
-        const t = r.template;
-        const next = r.active ? C.nextOccurrence(r) : null;
-        const c = t.categoryId ? cat(t.categoryId) : null;
-        return `<div class="card lift stack" style="gap:10px">
-          <div class="row between"><div class="row" style="min-width:0;gap:10px">
-            <span class="acc-dot" style="background:${esc(c?.color || 'var(--primary)')}"></span>
-            <div style="min-width:0"><div style="font-weight:650">${esc(t.concept)}</div>
-              <div class="small muted">${esc(C.FREQS[r.freq])} · ${t.type === 'transfer' ? `${esc(accName(t.fromId))} → ${esc(accName(t.toId))}` : esc(accName(t.accountId))}</div></div></div>
-            <b class="serif" style="font-size:1.2rem" class="${t.type === 'income' ? 'pos' : ''}">${t.type === 'income' ? '+' : t.type === 'expense' ? '−' : ''}${fmt(t.amount)}</b></div>
-          <div class="small ${r.active ? 'muted' : ''}">${r.active ? (next ? `Siguiente: ${esc(shortDate(next))}` : 'Ya terminó') : 'En pausa'}
-            ${t.scope === 'business' ? '<span class="badge business">Negocio</span>' : ''}</div>
-          <div class="row">
-            <button class="btn sm" data-redit="${esc(r.id)}">Editar</button>
-            <button class="btn sm" data-rtoggle="${esc(r.id)}">${r.active ? 'Pausar' : 'Reanudar'}</button>
-            <button class="btn sm ghost" data-rhist="${esc(r.id)}">Historial</button>
-          </div></div>`;
-      }).join('') : `<div class="card empty">Aún no tienes movimientos fijos.<br><br><button class="btn primary" id="r-new2">Dar de alta el primero</button><div class="small muted" style="margin-top:14px">Ejemplos: renta, internet, gimnasio, Spotify, nómina, pago del coche.</div></div>`}</div>
-    </div>`;
-  [$('#r-new', v), $('#r-new2', v)].forEach((b) => b && (b.onclick = () => recurringForm()));
-  const p = $('#p-review', v); p && (p.onclick = pendingModal);
-  $$('[data-redit]', v).forEach((b) => b.onclick = () => recurringForm(S.recurring.find((r) => r.id === b.dataset.redit)));
-  $$('[data-rtoggle]', v).forEach((b) => b.onclick = async () => {
-    await mutate((st) => { const r = st.recurring.find((x) => x.id === b.dataset.rtoggle); r.active = !r.active; }, 'Actualizado');
-  });
-  $$('[data-rhist]', v).forEach((b) => b.onclick = () => {
-    const r = S.recurring.find((x) => x.id === b.dataset.rhist);
-    const txs = C.sortTx(S.transactions.filter((t) => t.recurringId === r.id));
-    openModal(`Historial · ${r.template.concept}`, `<div class="stack">
-      ${txs.length ? `<ul class="tx-list">${txs.map((t) => txRow(t)).join('')}</ul>` : '<div class="empty">Todavía no has confirmado ninguno.</div>'}
-      <div class="info">Si eliminas uno desde Movimientos, tus saldos se recalculan, pero no se vuelve a pedir confirmación de esa fecha.</div></div>`);
-  });
-}
-
-function recurringForm(existing = null) {
-  const spendable = activeAccounts((a) => a.type !== 'investment');
-  const allAcc = activeAccounts();
-  if (!spendable.length) { toast('Primero agrega una cuenta'); return; }
-  const r = existing ? structuredClone(existing) : C.makeRecurring({
-    template: { type: 'expense', amount: 0, concept: '', categoryId: null, accountId: S.settings.lastAccountId || spendable[0].id, fromId: null, toId: null, method: null, scope: 'personal', notes: '' },
-    freq: 'monthly', startDate: C.todayStr(),
-  });
-  openModal(existing ? 'Editar movimiento fijo' : 'Nuevo movimiento fijo', '<div id="rf"></div>', {
-    onMount(root, close) {
-      const host = $('#rf', root);
-      const keep = {};
-      const read = () => ['amt', 'concept', 'start', 'end'].forEach((k) => { const el = $('#rf-' + k, host); if (el) keep[k] = el.value; });
-      const draw = () => {
-        const t = r.template;
-        const cats = S.categories.filter((c) => c.kind === (t.type === 'income' ? 'income' : 'expense'));
-        host.innerHTML = `<div class="stack">
-          <div class="seg"><button type="button" class="expense ${t.type === 'expense' ? 'on' : ''}" data-rt="expense">Gasto</button>
-            <button type="button" class="income ${t.type === 'income' ? 'on' : ''}" data-rt="income">Ingreso</button>
-            <button type="button" class="transfer ${t.type === 'transfer' ? 'on' : ''}" data-rt="transfer">Transferencia</button></div>
-          <input class="amount-input num" id="rf-amt" inputmode="decimal" placeholder="0.00" aria-label="Monto" value="${keep.amt ?? (t.amount ? C.minorToInput(t.amount, digits()) : '')}">
-          <label class="field">Concepto<input id="rf-concept" maxlength="80" placeholder="Ej. Renta, Spotify, nómina" value="${esc(keep.concept ?? t.concept)}"></label>
-          ${t.type === 'transfer' ? `<div class="form-grid">
-              <label class="field">Desde<select id="rf-from">${allAcc.map((a) => `<option value="${a.id}" ${a.id === t.fromId ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>
-              <label class="field">Hacia<select id="rf-to">${allAcc.map((a) => `<option value="${a.id}" ${a.id === t.toId ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label></div>`
-            : `<div class="form-grid">
-              <label class="field">${t.type === 'income' ? 'Entra a' : 'Se paga con'}<select id="rf-acc">${spendable.map((a) => `<option value="${a.id}" ${a.id === t.accountId ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>
-              <label class="field">Categoría<select id="rf-cat">${cats.map((c) => `<option value="${c.id}" ${c.id === t.categoryId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label></div>
-              <div class="seg"><button type="button" class="${t.scope === 'personal' ? 'on' : ''}" data-rs="personal">Personal</button><button type="button" class="${t.scope === 'business' ? 'on' : ''}" data-rs="business">Negocio</button></div>`}
-          <div class="form-grid">
-            <label class="field">Cada cuándo<select id="rf-freq">${Object.entries(C.FREQS).map(([k, l]) => `<option value="${k}" ${k === r.freq ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-            <label class="field">Primera fecha<input type="date" id="rf-start" value="${esc(keep.start ?? r.startDate)}"></label>
-          </div>
-          <div class="info" id="rf-prev"></div>
-          <details><summary>Opciones</summary><div class="stack" style="margin-top:10px">
-            <label class="field">Fecha de fin (opcional)<input type="date" id="rf-end" value="${esc(keep.end ?? r.endDate ?? '')}"></label>
-            ${existing ? `<label class="field">Última vez confirmado<input type="date" id="rf-last" value="${esc(r.lastRunDate || '')}"><span class="small muted">Si lo dejas vacío, la app te pedirá confirmar desde la primera fecha.</span></label>` : ''}
-          </div></details>
-          <div id="rf-err"></div>
-          <div class="row">${existing ? '<button class="btn danger" id="rf-del">Eliminar</button>' : ''}<button class="btn primary" id="rf-save" style="flex:1">Guardar</button></div>
-        </div>`;
-        const preview = () => {
-          const start = $('#rf-start', host).value;
-          const freq = $('#rf-freq', host).value;
-          if (!C.isValidDate(start)) { $('#rf-prev', host).textContent = 'Elige una fecha válida.'; return; }
-          const fake = { freq, startDate: start, endDate: $('#rf-end', host)?.value || '' };
-          const next = C.occurrences(fake, start, C.addDays(start, 400), 3);
-          $('#rf-prev', host).innerHTML = next.length
-            ? `Se repetirá el: <b>${next.map((d) => shortDate(d)).join(' · ')}</b>…${freq === 'monthly' && Number(start.slice(8)) > 28 ? '<br>En los meses más cortos se usará el último día del mes.' : ''}`
-            : 'Con esas fechas no se repetiría nunca.';
-        };
-        preview();
-        ['rf-start', 'rf-freq', 'rf-end'].forEach((id) => { const el = $('#' + id, host); el && (el.onchange = preview); });
-        $$('[data-rt]', host).forEach((b) => b.onclick = () => {
-          read(); const prev = r.template.type; r.template.type = b.dataset.rt;
-          if (r.template.type === 'transfer') { r.template.fromId ||= spendable[0].id; r.template.toId ||= allAcc.find((a) => a.id !== r.template.fromId)?.id; }
-          else if (prev === 'transfer') r.template.accountId ||= spendable[0].id;
-          if (prev !== r.template.type) r.template.categoryId = null;
-          draw();
-        });
-        $$('[data-rs]', host).forEach((b) => b.onclick = () => { read(); r.template.scope = b.dataset.rs; draw(); });
-        $('#rf-save', host).onclick = async () => {
-          read();
-          const amount = C.parseMoney(keep.amt, digits());
-          const t = { ...r.template, amount };
-          if (t.type === 'transfer') { t.fromId = $('#rf-from', host).value; t.toId = $('#rf-to', host).value; t.accountId = null; t.categoryId = null; t.method = 'Transferencia'; }
-          else { t.accountId = $('#rf-acc', host).value; t.categoryId = $('#rf-cat', host).value; t.fromId = t.toId = null; t.method = t.method || C.defaultMethodFor(acc(t.accountId)?.type); }
-          t.concept = (keep.concept || '').trim();
-          const startDate = $('#rf-start', host).value;
-          const errs = amount === null ? ['Escribe un monto válido.'] : C.validateTx(S, { ...t, date: startDate, time: '09:00' });
-          if (!t.concept) errs.push('Escribe un concepto (ej. Renta).');
-          const endDate = $('#rf-end', host)?.value || '';
-          if (endDate && endDate < startDate) errs.push('La fecha de fin no puede ser anterior a la primera fecha.');
-          if (errs.length) { $('#rf-err', host).innerHTML = `<div class="errors">${errs.map(esc).join('<br>')}</div>`; return; }
-          const lastEl = $('#rf-last', host);
-          const data = { template: t, freq: $('#rf-freq', host).value, startDate, endDate, lastRunDate: lastEl ? lastEl.value : (existing ? r.lastRunDate : C.addDays(startDate, -1)) };
-          await mutate((st) => {
-            if (existing) Object.assign(st.recurring.find((x) => x.id === r.id), data);
-            else st.recurring.push({ ...r, ...data });
-          }, 'Movimiento fijo guardado');
-          close();
-        };
-        const del = $('#rf-del', host);
-        del && (del.onclick = async () => {
-          const n = S.transactions.filter((x) => x.recurringId === r.id).length;
-          if (!(await confirmDialog('Eliminar movimiento fijo', `¿Eliminar <b>${esc(r.template.concept)}</b>?${n ? `<br><br>Los ${n} movimientos que ya confirmaste se conservan y tus saldos no cambian.` : ''}`, { okText: 'Eliminar', danger: true }))) return;
-          await mutate((st) => { st.recurring = st.recurring.filter((x) => x.id !== r.id); }, 'Eliminado');
-          close();
-        });
-      };
-      draw();
-    },
-  });
-}
-
-// ================= Metas de ahorro =================
-function viewGoals(v) {
-  const rows = S.goals.map((g) => ({ g, p: C.goalProgress(S, g) }));
-  const totTarget = rows.reduce((t, x) => t + x.g.target, 0);
-  const totSaved = rows.reduce((t, x) => t + Math.min(x.p.saved, x.g.target), 0);
-  v.innerHTML = `
-    <div class="page-head"><div><h1>Metas de ahorro</h1><div class="sub">Para qué estás guardando y cuánto te falta.</div></div>
-      <button class="btn primary sm" id="g-new">＋ Nueva meta</button></div>
-    <div class="stack">
-      ${rows.length ? `<div class="card"><div class="row between"><span class="muted">Avance de todas tus metas</span>
-        <b class="num">${fmt(totSaved)} <span class="muted">de ${fmt(totTarget)}</span></b></div>
-        <div class="progress" style="margin-top:10px"><i style="width:${totTarget ? (totSaved / totTarget) * 100 : 0}%"></i></div></div>` : ''}
-      <div class="grid g2">${rows.length ? rows.map(({ g, p }) => `
-        <div class="card lift stack" style="gap:12px">
-          <div class="row between"><div style="min-width:0"><div class="serif" style="font-size:1.25rem">${esc(g.name)}</div>
-            <div class="small muted">${p.linked ? `Ligada a ${esc(p.linked.name)}` : 'Aportaciones manuales'}${g.dueDate ? ` · para ${esc(shortDate(g.dueDate))}` : ''}</div></div>
-            ${p.done ? '<span class="badge pagada">¡Lograda!</span>' : p.late ? '<span class="badge vencida">Fecha pasada</span>' : `<span class="badge">${Math.round(p.pct * 100)}%</span>`}</div>
-          <div class="progress"><i style="width:${Math.min(100, p.pct * 100)}%;background:${esc(g.color)}"></i></div>
-          <div class="row between"><b class="serif" style="font-size:1.3rem">${fmt(p.saved)}</b><span class="muted">de ${fmt(g.target)}</span></div>
-          ${p.done ? '<div class="info">Ya juntaste lo necesario.</div>'
-            : p.perMonth ? `<div class="info">Te faltan ${fmt(p.missing)}. Guardando <b>${fmt(p.perMonth)}</b> al mes llegas en ${p.monthsLeft} ${p.monthsLeft === 1 ? 'mes' : 'meses'}.</div>`
-            : `<div class="info">Te faltan ${fmt(p.missing)}.</div>`}
-          <div class="row">
-            ${p.done ? '' : `<button class="btn primary sm" data-gadd="${esc(g.id)}">Aportar</button>`}
-            <button class="btn sm" data-gedit="${esc(g.id)}">Editar</button>
-            ${p.linked ? '' : `<button class="btn sm ghost" data-ghist="${esc(g.id)}">Aportaciones (${g.contributions.length})</button>`}
-          </div></div>`).join('') : `<div class="card empty">Aún no tienes metas.<br><br><button class="btn primary" id="g-new2">Crear mi primera meta</button>
-            <div class="small muted" style="margin-top:14px">Ejemplos: fondo de emergencia, viaje, cambiar de computadora.</div></div>`}</div>
-    </div>`;
-  [$('#g-new', v), $('#g-new2', v)].forEach((b) => b && (b.onclick = () => goalForm()));
-  $$('[data-gedit]', v).forEach((b) => b.onclick = () => goalForm(S.goals.find((g) => g.id === b.dataset.gedit)));
-  $$('[data-gadd]', v).forEach((b) => b.onclick = () => goalAddForm(S.goals.find((g) => g.id === b.dataset.gadd)));
-  $$('[data-ghist]', v).forEach((b) => b.onclick = () => {
-    const g = S.goals.find((x) => x.id === b.dataset.ghist);
-    openModal(`Aportaciones · ${g.name}`, `<div class="stack">
-      ${g.contributions.length ? [...g.contributions].sort((a, b2) => b2.date.localeCompare(a.date)).map((c) => `<div class="list-item"><div><b class="num">${fmt(c.amount)}</b><div class="small muted">${esc(shortDate(c.date))}${c.note ? ' · ' + esc(c.note) : ''}</div></div>
-        <button class="btn sm danger" data-gdel="${esc(c.id)}">Quitar</button></div>`).join('') : '<div class="empty">Sin aportaciones todavía.</div>'}</div>`, {
-      onMount(root, close) {
-        $$('[data-gdel]', root).forEach((btn) => btn.onclick = async () => {
-          await mutate((st) => { const gg = st.goals.find((x) => x.id === g.id); gg.contributions = gg.contributions.filter((c) => c.id !== btn.dataset.gdel); }, 'Aportación eliminada');
-          close();
-        });
-      },
-    });
-  });
-}
-
-function goalForm(existing = null) {
-  const g = existing ? structuredClone(existing) : C.makeGoal({ name: '', target: 0 });
-  const savingsAccounts = activeAccounts((a) => a.type === 'savings' || a.type === 'investment');
-  openModal(existing ? 'Editar meta' : 'Nueva meta de ahorro', `<div class="stack">
-    <label class="field">¿Para qué ahorras?<input id="gf-name" maxlength="60" placeholder="Ej. Viaje a Japón" value="${esc(g.name)}"></label>
-    <label class="field">¿Cuánto necesitas?<input class="amount-input num" id="gf-target" inputmode="decimal" value="${g.target ? C.minorToInput(g.target, digits()) : ''}" placeholder="0.00"></label>
-    <label class="field">¿Para cuándo? (opcional)<input type="date" id="gf-due" value="${esc(g.dueDate || '')}"></label>
-    <label class="field">¿Cómo cuento lo ahorrado?
-      <select id="gf-acc"><option value="">Apuntando yo cada aportación</option>
-        ${savingsAccounts.map((a) => `<option value="${a.id}" ${a.id === g.accountId ? 'selected' : ''}>Con el saldo de ${esc(a.name)}</option>`).join('')}</select></label>
-    <div class="info">${savingsAccounts.length ? 'Si la ligas a una cuenta de ahorro o inversión, el avance se calcula solo con el saldo de esa cuenta.' : 'Puedes crear una cuenta de ahorro en Ajustes y ligar la meta a ella para que el avance se calcule solo.'}</div>
-    <label class="field">Color<input type="color" id="gf-color" value="${esc(g.color)}" style="padding:4px;height:46px"></label>
-    <div id="gf-err"></div>
-    <div class="row">${existing ? '<button class="btn danger" id="gf-del">Eliminar</button>' : ''}<button class="btn primary" id="gf-save" style="flex:1">Guardar</button></div></div>`, {
-    onMount(root, close) {
-      $('#gf-save', root).onclick = async () => {
-        const name = $('#gf-name', root).value.trim();
-        const target = C.parseMoney($('#gf-target', root).value, digits());
-        const due = $('#gf-due', root).value;
-        const errs = [];
-        if (!name) errs.push('Escribe para qué ahorras.');
-        if (!target || target <= 0) errs.push('Escribe cuánto necesitas.');
-        if (due && !C.isValidDate(due)) errs.push('La fecha no es válida.');
-        if (errs.length) { $('#gf-err', root).innerHTML = `<div class="errors">${errs.join('<br>')}</div>`; return; }
-        const data = { name, target, dueDate: due, accountId: $('#gf-acc', root).value, color: $('#gf-color', root).value };
-        await mutate((st) => {
-          if (existing) Object.assign(st.goals.find((x) => x.id === g.id), data);
-          else st.goals.push({ ...g, ...data });
-        }, 'Meta guardada');
-        close();
-      };
-      const del = $('#gf-del', root);
-      del && (del.onclick = async () => {
-        if (!(await confirmDialog('Eliminar meta', `¿Eliminar <b>${esc(g.name)}</b>? Tus movimientos y saldos no cambian.`, { okText: 'Eliminar', danger: true }))) return;
-        await mutate((st) => { st.goals = st.goals.filter((x) => x.id !== g.id); }, 'Meta eliminada');
-        close();
-      });
-    },
-  });
-}
-
-function goalAddForm(goal) {
-  const p = C.goalProgress(S, goal);
-  if (p.linked) {
-    openModal(`Aportar a ${goal.name}`, `<div class="stack"><div class="info">Esta meta avanza con el saldo de <b>${esc(p.linked.name)}</b>. Para aportar, transfiere dinero a esa cuenta.</div>
-      <button class="btn primary" id="ga-tr">Transferir a ${esc(p.linked.name)}</button></div>`, {
-      onMount(root, close) { $('#ga-tr', root).onclick = () => { close(); txForm(null, { type: 'transfer', toId: goal.accountId, concept: `Ahorro: ${goal.name}` }); }; },
-    });
-    return;
-  }
-  openModal(`Aportar a ${goal.name}`, `<div class="stack">
-    <div class="info">Te faltan <b>${fmt(p.missing)}</b>.</div>
-    <input class="amount-input num" id="ga-amt" inputmode="decimal" placeholder="0.00" aria-label="Monto">
-    <div class="form-grid"><label class="field">Fecha<input type="date" id="ga-date" value="${C.todayStr()}"></label>
-      <label class="field">Nota<input id="ga-note" maxlength="100"></label></div>
-    <div class="info small">Esto solo anota el avance de la meta; no mueve el saldo de tus cuentas. Si quieres que también lo mueva, liga la meta a una cuenta de ahorro.</div>
-    <div id="ga-err"></div><button class="btn primary" id="ga-save">Guardar</button></div>`, {
-    onMount(root, close) {
-      $('#ga-save', root).onclick = async () => {
-        const amount = C.parseMoney($('#ga-amt', root).value, digits());
-        const date = $('#ga-date', root).value;
-        if (!amount || amount <= 0 || !C.isValidDate(date)) { $('#ga-err', root).innerHTML = '<div class="errors">Revisa el monto y la fecha.</div>'; return; }
-        await mutate((st) => st.goals.find((x) => x.id === goal.id).contributions.push({ id: C.newId(), date, amount, note: $('#ga-note', root).value.trim() }), 'Aportación guardada');
-        close();
-      };
-    },
-  });
 }
 
 // ================= Ajustes =================
