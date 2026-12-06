@@ -4,6 +4,9 @@ import fs from 'node:fs';
 const URL = process.env.APP_URL || 'http://localhost:8765/';
 const SHOTS = process.env.SHOTS || '/tmp/claude-0/shots';
 const errors = [];
+const pad = (n) => String(n).padStart(2, '0');
+const dayStr = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const inDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return dayStr(d); };
 const assert = (c, m) => { if (!c) throw new Error('FALLÓ: ' + m); console.log('✓', m); };
 
 const browser = await chromium.launch();
@@ -89,7 +92,7 @@ await page.click('#d-new');
 await page.fill('#d-person', 'Ana');
 await page.fill('#d-concept', 'Préstamo renta');
 await page.fill('#d-original', '3000');
-await page.fill('#d-dueDate', '2026-12-01');
+await page.fill('#d-dueDate', inDays(45));
 await page.click('#d-save');
 await page.waitForSelector('.overlay', { state: 'detached' });
 await page.click('[data-pay]');
